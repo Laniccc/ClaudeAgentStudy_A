@@ -1,0 +1,86 @@
+# Upload project to GitHub: https://github.com/Laniccc/ClaudeAgentStudy_A.git
+# Usage:
+#   .\upload_to_github.ps1
+#   .\upload_to_github.ps1 -Message "init: claude agent sdk demo"
+#   .\upload_to_github.ps1 -DryRun
+
+param(
+    [string]$RemoteUrl = "https://github.com/Laniccc/ClaudeAgentStudy_A.git",
+    [string]$Branch = "main",
+    [string]$Message = "init: Claude Agent SDK project setup",
+    [switch]$DryRun
+)
+
+$ErrorActionPreference = "Stop"
+$ProjectRoot = $PSScriptRoot
+
+Set-Location $ProjectRoot
+Write-Host "Project: $ProjectRoot" -ForegroundColor Cyan
+
+if (Test-Path ".env") {
+    Write-Warning ".env exists locally and is ignored by git (will NOT be uploaded)."
+}
+
+function Invoke-Git {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitCommand)
+    $cmd = "git " + ($GitCommand -join " ")
+    if ($DryRun) {
+        Write-Host "[dry-run] $cmd" -ForegroundColor DarkGray
+        return
+    }
+    & git @GitCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw "git failed: $cmd (exit $LASTEXITCODE)"
+    }
+}
+
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    throw "git is not installed or not in PATH."
+}
+
+if (-not (Test-Path ".git")) {
+    Write-Host "Initializing git repository..." -ForegroundColor Yellow
+    Invoke-Git init
+    Invoke-Git branch -M $Branch
+}
+
+$remotes = @()
+if (-not $DryRun -and (Test-Path ".git")) {
+    $remotes = @(git remote 2>$null)
+}
+if ($remotes -contains "origin") {
+    Write-Host "Updating remote origin -> $RemoteUrl" -ForegroundColor Yellow
+    Invoke-Git remote set-url origin $RemoteUrl
+} else {
+    Write-Host "Adding remote origin -> $RemoteUrl" -ForegroundColor Yellow
+    Invoke-Git remote add origin $RemoteUrl
+}
+
+Invoke-Git add -A
+Invoke-Git status
+
+$hasChanges = $true
+if (-not $DryRun) {
+    $status = git status --porcelain
+    if (-not $status) {
+        Write-Host "No changes to commit." -ForegroundColor Green
+        $hasChanges = $false
+    }
+}
+
+if ($hasChanges) {
+    Invoke-Git commit -m $Message
+}
+
+Write-Host "Pushing to origin/$Branch ..." -ForegroundColor Cyan
+Write-Host "If prompted, sign in to GitHub (HTTPS) or ensure SSH key is configured." -ForegroundColor DarkYellow
+
+if ($DryRun) {
+    Write-Host "[dry-run] git push -u origin $Branch" -ForegroundColor DarkGray
+    Write-Host "Dry run complete. Re-run without -DryRun to upload." -ForegroundColor Green
+    exit 0
+}
+
+Invoke-Git push -u origin $Branch
+
+Write-Host "Done. Repository: $RemoteUrl" -ForegroundColor Green
