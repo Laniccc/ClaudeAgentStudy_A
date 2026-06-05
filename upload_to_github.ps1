@@ -1,4 +1,4 @@
-# Upload project to GitHub: https://github.com/Laniccc/ClaudeAgentStudy_A.git
+﻿# Upload project to GitHub: https://github.com/Laniccc/ClaudeAgentStudy_A.git
 # Usage:
 #   .\upload_to_github.ps1
 #   .\upload_to_github.ps1 -Message "init: claude agent sdk demo"
@@ -21,15 +21,37 @@ if (Test-Path ".env") {
     Write-Warning ".env exists locally and is ignored by git (will NOT be uploaded)."
 }
 
+function Show-GitHub403Help {
+    Write-Host ""
+    Write-Host '=== GitHub 403: credential invalid or insufficient permission ===' -ForegroundColor Red
+    Write-Host 'Git user is Laniccc, but cached Windows token cannot push to this repo.'
+    Write-Host ""
+    Write-Host 'Fix (HTTPS + Personal Access Token):'
+    Write-Host '  1. Open https://github.com/settings/tokens -> Generate new token (classic)'
+    Write-Host '  2. Enable repo scope, copy the token (shown once)'
+    Write-Host '  3. Clear old credential and push again:'
+    Write-Host '       cmdkey /delete:LegacyGeneric:target=git:https://github.com'
+    Write-Host '       git push -u origin main'
+    Write-Host '  4. When prompted: username Laniccc, password = PAT (not GitHub login password)'
+    Write-Host ""
+    Write-Host 'Or run: .\fix_github_auth.ps1' -ForegroundColor Yellow
+    Write-Host ""
+}
+
 function Invoke-Git {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$GitCommand)
     $cmd = "git " + ($GitCommand -join " ")
     if ($DryRun) {
-        Write-Host "[dry-run] $cmd" -ForegroundColor DarkGray
+        Write-Host ('[dry-run] ' + $cmd) -ForegroundColor DarkGray
         return
     }
-    & git @GitCommand
+    $output = & git @GitCommand 2>&1
+    $output | ForEach-Object { Write-Host $_ }
     if ($LASTEXITCODE -ne 0) {
+        $text = ($output | Out-String)
+        if ($text -match "403|Permission denied|Authentication failed") {
+            Show-GitHub403Help
+        }
         throw "git failed: $cmd (exit $LASTEXITCODE)"
     }
 }
@@ -76,7 +98,7 @@ Write-Host "Pushing to origin/$Branch ..." -ForegroundColor Cyan
 Write-Host "If prompted, sign in to GitHub (HTTPS) or ensure SSH key is configured." -ForegroundColor DarkYellow
 
 if ($DryRun) {
-    Write-Host "[dry-run] git push -u origin $Branch" -ForegroundColor DarkGray
+    Write-Host ('[dry-run] git push -u origin ' + $Branch) -ForegroundColor DarkGray
     Write-Host "Dry run complete. Re-run without -DryRun to upload." -ForegroundColor Green
     exit 0
 }
