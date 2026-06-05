@@ -10,4 +10,10 @@ __pycache__/
 .claude/
 workspace/uploads/*
 !workspace/uploads/.gitkeep
+workspace/.session/
+workspace/.claude/settings.local.json
+workspace/notes/*
+!workspace/notes/.gitkeep
+workspace/scripts/*
+!workspace/scripts/.gitkeep
 *.gitcredentials

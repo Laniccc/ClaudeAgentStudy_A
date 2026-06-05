@@ -45,14 +45,46 @@ function Invoke-Git {
         Write-Host ('[dry-run] ' + $cmd) -ForegroundColor DarkGray
         return
     }
-    $output = & git @GitCommand 2>&1
-    $output | ForEach-Object { Write-Host $_ }
-    if ($LASTEXITCODE -ne 0) {
+    # Git writes progress to stderr even on success; do not treat that as a terminating error.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & git @GitCommand 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    $output | ForEach-Object {
+        if ($_ -is [System.Management.Automation.ErrorRecord]) {
+            Write-Host $_.ToString()
+        } else {
+            Write-Host $_
+        }
+    }
+    if ($exitCode -ne 0) {
         $text = ($output | Out-String)
         if ($text -match "403|Permission denied|Authentication failed") {
             Show-GitHub403Help
         }
-        throw "git failed: $cmd (exit $LASTEXITCODE)"
+        throw "git failed: $cmd (exit $exitCode)"
+    }
+}
+
+function Invoke-GitCommit {
+    param([string]$CommitMessage)
+    if ($DryRun) {
+        Write-Host ('[dry-run] git commit -m ' + $CommitMessage) -ForegroundColor DarkGray
+        return
+    }
+    $msgFile = Join-Path $env:TEMP ("git-commit-msg-{0}.txt" -f [guid]::NewGuid().ToString("N"))
+    try {
+        $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($msgFile, $CommitMessage, $utf8NoBom)
+        Invoke-Git commit -F $msgFile
+    } finally {
+        if (Test-Path $msgFile) {
+            Remove-Item $msgFile -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -91,7 +123,7 @@ if (-not $DryRun) {
 }
 
 if ($hasChanges) {
-    Invoke-Git commit -m $Message
+    Invoke-GitCommit -CommitMessage $Message
 }
 
 Write-Host "Pushing to origin/$Branch ..." -ForegroundColor Cyan

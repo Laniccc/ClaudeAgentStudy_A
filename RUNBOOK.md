@@ -88,7 +88,7 @@ python -c "from dotenv import load_dotenv; import os; load_dotenv(); print('KEY 
 ### 5.1 纯文本任务
 
 ```bash
-python run_asv_agent.py "综述 ASVspoof 2021 LA 赛道的主流方法，并列出 3 个开放问题"
+python run_asv_agent.py "综述 ASVspoof 2021 DF 赛道最近几年的主流方法，并找出可继续降低EER的创新之处。要求寻找在ASVspoof 2019LA上进行训练，ASVspoof 2021 DF上进行评估的研究。要求研究为近三年来的研究"
 ```
 
 终端会流式打印 Agent 回复；结束时显示 `--- 完成: success ---` 等状态。
@@ -123,6 +123,69 @@ python run_asv_agent.py "设计实验方案" --max-turns 15
 ```
 
 或在 `.env` 中设置 `ASV_AGENT_MAX_TURNS`。
+
+### 5.5 会话与跨对话上下文（对齐 Claude Code）
+
+与 Claude Code 一致，会话由 **workspace** 作为 `cwd` 管理。
+
+### 5.5.1 项目级记忆（CLAUDE.md + setting_sources）
+
+Agent **默认只加载本项目 workspace 内配置**，不合并用户全局 `~/.claude`（行为透明、可复现）。
+
+| 文件 | 作用 |
+|------|------|
+| `workspace/CLAUDE.md` | **主记忆**：数据集路径模板、实验约定、目录规范、子代理分工 |
+| `workspace/.claude/settings.json` | 项目级 Claude Code 设置（权限等） |
+| `CLAUDE.md`（仓库根） | 说明入口；运行时记忆以 `workspace/CLAUDE.md` 为准 |
+
+**首次使用请编辑** `workspace/CLAUDE.md` 第 2 节，填写本机 ASVspoof 等数据集根路径。
+
+**环境变量**（`.env`）：
+
+```env
+ASV_SETTING_SOURCES=project
+```
+
+| 取值 | 行为 |
+|------|------|
+| `project`（**默认**） | 仅 `workspace/CLAUDE.md` + `workspace/.claude/*` |
+| `project,local` | 另加载 `workspace/.claude/settings.local.json`（本地覆盖，勿提交） |
+| `project,local,user` | 再合并用户全局设置（与隔离目标相悖，一般不推荐） |
+| `none` | 不加载 CLAUDE.md / 项目 settings |
+
+本地覆盖示例（可选，已 gitignore）：
+
+```bash
+# workspace/.claude/settings.local.json — 仅本机生效
+```
+
+### 5.5.2 跨对话会话命令
+
+| 能力 | 命令 | 说明 |
+|------|------|------|
+| 单次问答 | `python run_asv_agent.py "问题"` | 默认新会话；结束时会将 `session_id` 写入 `workspace/.session/last.json` |
+| 续接上次（Claude 侧） | `python run_asv_agent.py --continue "后续问题"` | 恢复 **本 workspace 最近一次** Claude 会话 |
+| 续接指定会话 | `python run_asv_agent.py --resume <uuid> "问题"` | 按 session ID 恢复 |
+| 续接本地记录 | `python run_asv_agent.py --resume-last "问题"` | 使用 `last.json` 中的 ID |
+| 强制新会话 | `python run_asv_agent.py --new "问题"` | 忽略 continue / resume-last |
+| 分叉会话 | `python run_asv_agent.py --continue --fork "新方向"` | 在旧上下文上 fork 出新 session |
+| 同进程多轮 | `python run_asv_agent.py --chat` | 交互模式；`/exit` 退出，`/usage` 看上下文占用 |
+| 列出会话 | `python run_asv_agent.py --sessions` | 本地 history + Claude Code 工作区会话 |
+
+**交互续聊示例：**
+
+```bash
+python run_asv_agent.py --chat --continue
+# 首轮可直接带附件
+python run_asv_agent.py --chat --pdf paper.pdf "先读这篇再讨论"
+```
+
+**环境变量：**
+
+| 变量 | 默认 | 说明 |
+|------|------|------|
+| `ASV_SYSTEM_PROMPT_MODE` | `preset` | `preset` = Claude Code 预设 + 领域 append；`plain` = 仅领域 prompt |
+| `ASV_SETTING_SOURCES` | `project` | 仅加载 `workspace/CLAUDE.md` 与项目 `.claude/` |
 
 ---
 
@@ -238,28 +301,24 @@ python run_asv_agent.py "在 workspace 下写一个简单的 LFCC 提取脚本�
 
 ## 9. 目录结构
 
+详见 **[ARCHITECTURE.md](ARCHITECTURE.md)**。概要：
+
 ```
 ClaudeAgent_A/
-├── run_asv_agent.py      # CLI 入口
-├── RUNBOOK.md            # 本文档
-├── upload_to_github.ps1  # Windows：提交并 push
-├── upload_to_github.sh   # Linux/macOS：提交并 push
-├── setup_project_credentials.ps1
-├── set_project_pat.ps1
-├── fix_github_auth.ps1
-├── requirements.txt
-├── .env.example
-├── .env                  # 本地密钥（勿提交）
+├── run_asv_agent.py           # CLI 入口
+├── ARCHITECTURE.md            # 分层架构说明
+├── RUNBOOK.md
 ├── asv_agent/
-│   ├── config.py         # 模型与工具配置
-│   ├── prompts.py        # 领域系统提示
-│   ├── input_handler.py  # 附件与 prompt 组装
-│   ├── runner.py         # Agent 运行与流式输出
-│   ├── paths.py
-│   └── tools/            # PDF / 图片 / 领域知识工具
-└── workspace/            # Agent 工作区
-    └── uploads/          # 用户附件复制目录
+│   ├── application/           # 应用编排 (ResearchAgentService, cli)
+│   ├── context/               # 上下文 (input, prefetch, session)
+│   ├── core/                  # SDK 选项、hooks、流式输出
+│   ├── domain/                # 提示词、子代理
+│   ├── tools/                 # MCP 工具与 registry
+│   └── settings.py            # 环境配置
+└── workspace/                 # Agent cwd + CLAUDE.md
 ```
+
+旧路径 `config.py`、`runner.py` 等仍可用，仅为兼容 re-export。
 
 ---
 
@@ -268,6 +327,7 @@ ClaudeAgent_A/
 ```python
 import asyncio
 from dotenv import load_dotenv
+from asv_agent.config import SessionConfig
 from asv_agent.input_handler import build_user_prompt
 from asv_agent.runner import run_research_agent
 
@@ -275,12 +335,15 @@ load_dotenv()
 
 async def main():
     prompt = build_user_prompt(
-        "分析这篇论文的防伪前端设计",
+        "在上次讨论基础上补充实验细节",
         pdf_paths=["E:/papers/foo.pdf"],
-        image_paths=["E:/figures/spec.png"],
-        urls=["https://www.asvspoof.org/"],
     )
-    await run_research_agent(prompt, max_turns=20)
+    outcome = await run_research_agent(
+        prompt,
+        max_turns=20,
+        session=SessionConfig(continue_conversation=True),
+    )
+    print(outcome.session_id, outcome.text[:200])
 
 asyncio.run(main())
 ```
@@ -465,7 +528,8 @@ git remote set-url origin https://github.com/<你的用户名>/<你的仓库>.gi
 - [ ] Python 3.10+ 已安装  
 - [ ] `pip install -r requirements.txt` 成功  
 - [ ] `.env` 中 `DEEPSEEK_API_KEY` 已填写  
-- [ ] `python run_asv_agent.py "你好，请用一句话介绍 ASVspoof"` 能正常结束  
+- [ ] `python run_asv_agent.py "你好，请用一句话介绍 ASVspoof"` 能正常结束并打印 `session:`  
+- [ ] `python run_asv_agent.py --continue "继续"` 或 `--chat` 能延续上下文  
 - [ ] 需要附件时已使用 `--pdf` / `--image` / `--url`  
 - [ ] 输出与生成文件在 `workspace/` 下查看  
 - [ ] 上传 GitHub 前确认 `.env` 与 `workspace/uploads/` 未被 `git add`  

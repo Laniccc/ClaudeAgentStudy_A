@@ -1,43 +1,47 @@
-"""Run the ASV research agent with streaming output."""
+"""Backward-compatible runner exports."""
 
-from __future__ import annotations
+from asv_agent.application.service import ResearchAgentService
+from asv_agent.core.streaming import RunOutcome
+from asv_agent.core.types import SessionConfig
 
-import sys
-
-from claude_agent_sdk import (
-    AssistantMessage,
-    ClaudeSDKClient,
-    ResultMessage,
-    TextBlock,
-    ToolUseBlock,
-)
-
-from asv_agent.config import build_agent_options, get_deepseek_api_key
+_service = ResearchAgentService()
 
 
-async def run_research_agent(prompt: str, *, max_turns: int | None = None) -> str:
-    if not get_deepseek_api_key():
-        raise RuntimeError(
-            "未设置 DEEPSEEK_API_KEY。请复制 .env.example 为 .env 并填入密钥。"
-        )
+async def run_research_agent(
+    prompt: str,
+    *,
+    max_turns: int | None = None,
+    session: SessionConfig | None = None,
+) -> RunOutcome:
+    from asv_agent.core.types import UserRequest
 
-    options = build_agent_options(max_turns=max_turns)
-    final_text: list[str] = []
+    return await _service.run_turn(
+        UserRequest(query=prompt),
+        session=session,
+        max_turns=max_turns,
+    )
 
-    async with ClaudeSDKClient(options=options) as client:
-        await client.query(prompt)
 
-        async for message in client.receive_response():
-            if isinstance(message, AssistantMessage):
-                for block in message.content:
-                    if isinstance(block, TextBlock) and block.text:
-                        print(block.text, end="", flush=True)
-                        final_text.append(block.text)
-                    elif isinstance(block, ToolUseBlock):
-                        print(f"\n[工具] {block.name}\n", flush=True)
-            elif isinstance(message, ResultMessage):
-                print(f"\n\n--- 完成: {message.subtype} ---", flush=True)
-                if message.result and message.subtype == "success":
-                    final_text.append(message.result)
+async def run_interactive_chat(
+    initial_prompt: str | None,
+    *,
+    max_turns: int | None = None,
+    session: SessionConfig | None = None,
+) -> None:
+    from asv_agent.core.types import UserRequest
 
-    return "".join(final_text)
+    req = UserRequest(query=initial_prompt or "") if initial_prompt else None
+    await _service.run_chat(req, session=session, max_turns=max_turns)
+
+
+def print_session_list() -> None:
+    print(_service.format_session_list())
+
+
+__all__ = [
+    "RunOutcome",
+    "SessionConfig",
+    "run_research_agent",
+    "run_interactive_chat",
+    "print_session_list",
+]
