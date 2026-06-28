@@ -11,6 +11,7 @@ __pycache__/
 workspace/uploads/*
 !workspace/uploads/.gitkeep
 workspace/.session/
+workspace/.research/
 workspace/.claude/settings.local.json
 workspace/notes/*
 !workspace/notes/.gitkeep

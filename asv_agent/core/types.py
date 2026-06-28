@@ -27,7 +27,15 @@ class UserRequest:
     pdf_paths: list[str] = field(default_factory=list)
     image_paths: list[str] = field(default_factory=list)
     urls: list[str] = field(default_factory=list)
+    github_repos: list[str] = field(default_factory=list)
+    local_dirs: list[str] = field(default_factory=list)
 
     @property
     def has_attachments(self) -> bool:
-        return bool(self.pdf_paths or self.image_paths or self.urls)
+        return bool(
+            self.pdf_paths
+            or self.image_paths
+            or self.urls
+            or self.github_repos
+            or self.local_dirs
+        )

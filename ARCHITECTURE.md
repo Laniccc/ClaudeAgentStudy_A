@@ -76,3 +76,32 @@
 `config.py`, `runner.py`, `input_handler.py`, `session.py`, `prompts.py`, `subagents.py`
 
 新代码请直接使用分层路径（如 `asv_agent.application.service`）。
+
+## Research Workflow State Layer
+
+The project now has a lightweight persistence layer for the planned general
+research assistant workflow. It does not replace the Claude SDK loop yet; it
+wraps single-turn runs so each run can leave source cards, session snapshots,
+verification reports, and final-answer artifacts.
+
+- `core/state.py`: storage-friendly dataclasses for `ResearchState`, `Source`,
+  `Evidence`, `Artifact`, and `VerificationReport`.
+- `core/workflow.py`: minimal `ResearchWorkflow` with `start()` and `finish()`.
+- `context/source_registry.py`: registers PDF, image, URL, GitHub URL, and local
+  directory sources as JSON source cards.
+- `context/evidence_store.py`: saves JSONL evidence, session snapshots, and
+  generated artifacts.
+- `workspace/.research/`: runtime state directory. It is ignored by Git.
+
+Single-turn data flow is now:
+
+```text
+UserRequest
+  -> ResearchWorkflow.start()
+  -> SourceRegistry source cards
+  -> PromptAssembler
+  -> ClaudeSDKClient
+  -> ResponseStreamer
+  -> ResearchWorkflow.finish()
+  -> EvidenceStore session/artifact/verification files
+```

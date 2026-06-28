@@ -20,6 +20,7 @@ from asv_agent.context.session import (
 from asv_agent.core.options import OptionsBuilder
 from asv_agent.core.streaming import ResponseStreamer, RunOutcome
 from asv_agent.core.types import SessionConfig, UserRequest
+from asv_agent.core.workflow import ResearchWorkflow
 from asv_agent.settings import AppSettings
 
 
@@ -37,6 +38,7 @@ class ResearchAgentService:
         self._options_builder = OptionsBuilder(self.settings)
         self._prompt_assembler = PromptAssembler(self.settings)
         self._streamer = ResponseStreamer(verbose=True)
+        self._workflow = ResearchWorkflow()
 
     def ensure_credentials(self) -> None:
         if not self.settings.deepseek_api_key:
@@ -62,13 +64,17 @@ class ResearchAgentService:
     ) -> RunOutcome:
         """Single user turn; connection closes after one ResultMessage."""
         self.ensure_credentials()
+        research_state = self._workflow.start(request)
         prompt = self.assemble_prompt(request)
         options = self._options_builder.build(session=session, max_turns=max_turns)
         try:
             async with ClaudeSDKClient(options=options) as client:
                 await client.query(prompt)
-                return await self._streamer.consume(client, preview_for_save=prompt)
+                outcome = await self._streamer.consume(client, preview_for_save=prompt)
+                self._workflow.finish(research_state, outcome)
+                return outcome
         except (ClaudeSDKError, CLIConnectionError, ProcessError) as exc:
+            self._workflow.fail(research_state, str(exc))
             raise RuntimeError(f"Agent 启动或连接失败: {exc}") from exc
 
     async def run_chat(

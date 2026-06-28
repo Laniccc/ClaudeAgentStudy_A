@@ -31,6 +31,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pdf", action="append", default=[], metavar="PATH")
     parser.add_argument("--image", action="append", default=[], metavar="PATH")
     parser.add_argument("--url", action="append", default=[], metavar="URL")
+    parser.add_argument("--repo", action="append", default=[], metavar="URL")
+    parser.add_argument("--local-dir", action="append", default=[], metavar="PATH")
     parser.add_argument("--max-turns", type=int, default=None)
     parser.add_argument(
         "--no-prefetch",
@@ -101,7 +103,13 @@ async def run_cli(argv: list[str] | None = None) -> int:
 
     session = build_session_config(args)
     need_query = not args.chat or bool(
-        args.query or args.stdin or args.pdf or args.image or args.url
+        args.query
+        or args.stdin
+        or args.pdf
+        or args.image
+        or args.url
+        or args.repo
+        or args.local_dir
     )
     query = read_query(args, required=need_query and not args.chat)
 
@@ -113,6 +121,8 @@ async def run_cli(argv: list[str] | None = None) -> int:
         pdf_paths=list(args.pdf),
         image_paths=list(args.image),
         urls=list(args.url),
+        github_repos=list(args.repo),
+        local_dirs=list(args.local_dir),
     )
 
     try:

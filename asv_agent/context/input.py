@@ -75,6 +75,21 @@ class PromptAssembler:
                     hints.append(f"- 链接: {u}（正文已预摄取；必要时可用 {mcp('fetch_url_content')}）")
                 else:
                     hints.append(f"- 链接: {u} — 请用 {mcp('fetch_url_content')} 获取")
+        for repo in request.github_repos:
+            r = repo.strip()
+            if r:
+                hints.append(
+                    f"- GitHub repo: {r} — first inspect README, file tree, "
+                    "dependencies, and entry points before giving implementation advice."
+                )
+        for raw in request.local_dirs:
+            p = Path(raw).expanduser()
+            if p.exists() and p.is_dir():
+                hints.append(
+                    f"- Local project folder: `{p}` — scan structure first, then read relevant files."
+                )
+            else:
+                hints.append(f"- Local project folder (not found): {raw}")
         return hints
 
 
@@ -84,6 +99,8 @@ def build_user_prompt(
     pdf_paths: list[str] | None = None,
     image_paths: list[str] | None = None,
     urls: list[str] | None = None,
+    github_repos: list[str] | None = None,
+    local_dirs: list[str] | None = None,
 ) -> str:
     """Backward-compatible helper."""
     return PromptAssembler().assemble(
@@ -92,5 +109,7 @@ def build_user_prompt(
             pdf_paths=list(pdf_paths or []),
             image_paths=list(image_paths or []),
             urls=list(urls or []),
+            github_repos=list(github_repos or []),
+            local_dirs=list(local_dirs or []),
         )
     )
